@@ -1,0 +1,6 @@
+{
+  "name": "OSCE IKFR-UH",
+  "description": "Sistem penilaian OSCE Departemen Ilmu Kedokteran Fisik & Rehabilitasi Fakultas Kedokteran Universitas Hasanuddin (IKFR-UH) dengan rubrik multi-station berbobot, sinkronisasi timer Admin-Penguji, kartu QR PDF, dan rekapitulasi otomatis.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
