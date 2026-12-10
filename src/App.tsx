@@ -388,14 +388,4 @@ export default function App() {
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-100 bg-white/10 hover:bg-white/15 border border-white/10 rounded-lg transition-colors whitespace-nowrap"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Keluar Sesi</span>
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090F14] flex text-slate-900 dark:text-slate-100 transition-colors
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-
