@@ -122,9 +122,11 @@ export default function App() {
     apiRequest<{ needsAdminSetup: boolean; settings: SystemSettings }>('/api/auth/status')
       .then((res) => {
         setNeedsAdminSetup(res.needsAdminSetup);
-        setSettings(res.settings);
+        setSettings(res.settings || defaultSettings);
       })
-      .catch(() => {})
+      .catch(() => {
+        setSettings(defaultSettings);
+      })
       .finally(() => setBooting(false));
   }, []);
 
@@ -154,40 +156,48 @@ export default function App() {
       }
       if (currentFilters.search) recapQs.set('search', currentFilters.search);
 
-      const mePromise = apiRequest<{ user: UserAccount; settings: SystemSettings }>('/api/auth/me', {
-        token: tok,
-      });
-
-      const [meRes, examRes, semRes, rotRes, usrRes, enrRes, rubRes, asmRes] = await Promise.all([
-        mePromise,
-        apiRequest<{ exams: OsceExam[] }>('/api/exams', { token: tok }),
-        apiRequest<{ semesters: Semester[] }>('/api/semesters', { token: tok }),
-        apiRequest<{ rotations: Rotation[] }>('/api/rotations', { token: tok }),
-        apiRequest<{ users: UserAccount[] }>('/api/users', { token: tok }),
-        apiRequest<{ enrollments: RotationEnrollment[] }>('/api/enrollments', { token: tok }),
-        apiRequest<{ rubrics: Rubric[] }>('/api/rubrics', { token: tok }),
-        apiRequest<{ assessments: Assessment[] }>(`/api/assessments?${qs.toString()}`, {
-          token: tok,
-        }),
-      ]);
-
-      let nextRecaps: StudentRecap[] = [];
-      if (meRes.user.role === 'admin') {
-        const recRes = await apiRequest<{ recaps: StudentRecap[] }>(`/api/recap?${recapQs.toString()}`, {
+      try {
+        const mePromise = apiRequest<{ user: UserAccount; settings: SystemSettings }>('/api/auth/me', {
           token: tok,
         });
-        nextRecaps = recRes.recaps;
-      }
 
-      setSettings(meRes.settings);
-      setExams(examRes.exams);
-      setSemesters(semRes.semesters);
-      setRotations(rotRes.rotations);
-      setUsers(usrRes.users);
-      setEnrollments(enrRes.enrollments);
-      setRubrics(rubRes.rubrics);
-      setAssessments(asmRes.assessments);
-      setRecaps(nextRecaps);
+        const [meRes, examRes, semRes, rotRes, usrRes, enrRes, rubRes, asmRes] = await Promise.all([
+          mePromise,
+          apiRequest<{ exams: OsceExam[] }>('/api/exams', { token: tok }),
+          apiRequest<{ semesters: Semester[] }>('/api/semesters', { token: tok }),
+          apiRequest<{ rotations: Rotation[] }>('/api/rotations', { token: tok }),
+          apiRequest<{ users: UserAccount[] }>('/api/users', { token: tok }),
+          apiRequest<{ enrollments: RotationEnrollment[] }>('/api/enrollments', { token: tok }),
+          apiRequest<{ rubrics: Rubric[] }>('/api/rubrics', { token: tok }),
+          apiRequest<{ assessments: Assessment[] }>(`/api/assessments?${qs.toString()}`, {
+            token: tok,
+          }),
+        ]);
+
+        let nextRecaps: StudentRecap[] = [];
+        if (meRes.user.role === 'admin') {
+          try {
+            const recRes = await apiRequest<{ recaps: StudentRecap[] }>(`/api/recap?${recapQs.toString()}`, {
+              token: tok,
+            });
+            nextRecaps = recRes.recaps;
+          } catch {
+            nextRecaps = [];
+          }
+        }
+
+        setSettings(meRes.settings || defaultSettings);
+        setExams(examRes.exams || []);
+        setSemesters(semRes.semesters || []);
+        setRotations(rotRes.rotations || []);
+        setUsers(usrRes.users || []);
+        setEnrollments(enrRes.enrollments || []);
+        setRubrics(rubRes.rubrics || []);
+        setAssessments(asmRes.assessments || []);
+        setRecaps(nextRecaps);
+      } catch {
+        // Tetap pakai data yang ada kalau API gagal
+      }
     },
     []
   );
@@ -199,7 +209,7 @@ export default function App() {
 
   const handleLoginSuccess = (newSession: AuthSession, newSettings: SystemSettings) => {
     setNeedsAdminSetup(false);
-    setSettings(newSettings);
+    setSettings(newSettings || defaultSettings);
     setSession(newSession);
     if (newSession.user.role === 'admin') {
       setActiveTab('admin');
@@ -214,9 +224,11 @@ export default function App() {
     apiRequest<{ needsAdminSetup: boolean; settings: SystemSettings }>('/api/auth/status')
       .then((res) => {
         setNeedsAdminSetup(res.needsAdminSetup);
-        setSettings(res.settings);
+        setSettings(res.settings || defaultSettings);
       })
-      .catch(() => {});
+      .catch(() => {
+        setSettings(defaultSettings);
+      });
   };
 
   const handleRefresh = async () => {
@@ -226,14 +238,18 @@ export default function App() {
 
   const handleRegenerateQr = async (userId: string) => {
     if (!session) return;
-    const res = await apiRequest<{ user: UserAccount }>(`/api/users/${userId}/regenerate-qr`, {
-      method: 'POST',
-      token: session.token,
-      body: {},
-    });
-    setQrModalUser(res.user);
-    if (session.user.id === res.user.id) {
-      setSession((prev) => (prev ? { ...prev, user: res.user } : prev));
+    try {
+      const res = await apiRequest<{ user: UserAccount }>(`/api/users/${userId}/regenerate-qr`, {
+        method: 'POST',
+        token: session.token,
+        body: {},
+      });
+      setQrModalUser(res.user);
+      if (session.user.id === res.user.id) {
+        setSession((prev) => (prev ? { ...prev, user: res.user } : prev));
+      }
+    } catch {
+      // Tetap lanjut kalau API gagal
     }
     await handleRefresh();
   };
@@ -382,206 +398,4 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090F14] flex text-slate-900 dark:text-slate-100 transition-colors">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800 no-print">
-        <SidebarContent />
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
-          <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-64 max-w-full h-full z-10 shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              className="absolute right-3 top-4 p-1.5 text-slate-300 hover:text-white rounded-md"
-              aria-label="Tutup menu navigasi"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <SidebarContent />
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Viewport */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#111921]/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 h-14 flex items-center justify-between gap-4 no-print">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg"
-              aria-label="Buka menu navigasi"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="flex items-center gap-2 text-sm truncate">
-              <span className="text-slate-400 dark:text-slate-500 hidden sm:inline">OSCE IKFR-UH</span>
-              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">/</span>
-              <h1 className="font-semibold text-slate-900 dark:text-slate-100 truncate">{activeTitle}</h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div
-              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap tabular-nums ${
-                liveExamCount > 0
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-              }`}
-            >
-              {liveExamCount > 0 ? (
-                <Unlock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-              ) : (
-                <Lock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-              )}
-              <span>
-                {liveExamCount > 0 ? `${liveExamCount} Ujian Dibuka` : 'Ujian Belum Dimulai'}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
-              title="Ubah Mode Terang / Gelap"
-            >
-              {theme === 'dark' ? (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden sm:inline">Terang</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden sm:inline">Gelap</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span>Ekspor Excel</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('assess')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <ClipboardCheck className="w-3.5 h-3.5" />
-              <span>Nilai Station</span>
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">
-          {activeTab === 'assess' && (
-            <AssessmentFormView
-              token={session.token}
-              currentUser={session.user}
-              settings={settings}
-              exams={exams}
-              rubrics={rubrics}
-              users={users}
-              existingAssessments={assessments}
-              editTarget={editTarget}
-              onClearEditTarget={() => setEditTarget(null)}
-              onSubmitted={handleRefresh}
-              onNavigateToRubrics={() => setActiveTab('rubrics')}
-            />
-          )}
-
-          {(activeTab === 'grades' || activeTab === 'history') && (
-            <GradesAndHistoryView
-              mode={activeTab}
-              token={session.token}
-              currentUser={session.user}
-              assessments={assessments}
-              exams={exams}
-              semesters={semesters}
-              rotations={rotations}
-              rubrics={rubrics}
-              users={users}
-              filters={filters}
-              onFiltersChange={setFilters}
-              onRefresh={handleRefresh}
-              onEditAssessment={(a) => {
-                setEditTarget({
-                  examId: a.examId,
-                  rubricId: a.rubricId,
-                  studentId: a.studentId,
-                });
-                setActiveTab('assess');
-              }}
-              onExportExcel={handleExportExcel}
-              onExportPdf={() => handleExportPdf('detail')}
-            />
-          )}
-
-          {activeTab === 'recap' && session.user.role === 'admin' && (
-            <StudentRecapView
-              recaps={recaps}
-              exams={exams}
-              semesters={semesters}
-              rotations={rotations}
-              rubrics={rubrics}
-              filters={filters}
-              onFiltersChange={setFilters}
-              onExportExcel={handleExportExcel}
-              onExportPdf={() => handleExportPdf('recap')}
-            />
-          )}
-
-          {activeTab === 'rubrics' && session.user.role === 'admin' && (
-            <RubricBuilderView
-              token={session.token}
-              currentUser={session.user}
-              exams={exams}
-              rotations={rotations}
-              rubrics={rubrics}
-              onRefresh={handleRefresh}
-            />
-          )}
-
-          {activeTab === 'admin' && session.user.role === 'admin' && (
-            <AdminPanelView
-              token={session.token}
-              currentUser={session.user}
-              exams={exams}
-              semesters={semesters}
-              rotations={rotations}
-              users={users}
-              enrollments={enrollments}
-              settings={settings}
-              onRefresh={handleRefresh}
-              onOpenQrModal={(u) => setQrModalUser(u)}
-              onSessionUserUpdated={(updatedUser) =>
-                setSession((prev) => (prev ? { ...prev, user: updatedUser } : prev))
-              }
-            />
-          )}
-        </main>
-      </div>
-
-      {qrModalUser && (
-        <QrCodeModal
-          user={qrModalUser}
-          settings={settings}
-          onClose={() => setQrModalUser(null)}
-          onRegenerate={handleRegenerateQr}
-        />
-      )}
-    </div>
-  );
-}
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#090F14] flex text-slate-900 dark:text-slate-100 transition-colors
